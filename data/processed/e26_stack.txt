@@ -1,0 +1,6 @@
+events=608  K=150  band 0.5-2 Hz  half=2.5s
+top-r24  stack max=0.213  null mean=0.215 sd=0.046  z=-0.06
+bottom-r24 stack max=0.235  z=+0.43
+random-150 stack max=0.214
+split-half corr(top-r24)=-0.120
+r24 分位: 50%=1.40 90%=2.38

@@ -1,0 +1,14 @@
+[test] n=504
+  base: AUC=0.9246  TPR@FPR5%=0.627
+  zero24: AUC=0.8739  TPR@FPR5%=0.373
+  phase24: AUC=0.8902  TPR@FPR5%=0.560
+  shuf24: AUC=0.8665  TPR@FPR5%=0.333
+  zero_ne: AUC=0.8819  TPR@FPR5%=0.507
+  shift5: AUC=0.9308  TPR@FPR5%=0.640
+[E23] n=196
+  base: AUC=0.8343  TPR@FPR5%=0.480
+  zero24: AUC=0.7493  TPR@FPR5%=0.255
+  phase24: AUC=0.8298  TPR@FPR5%=0.541
+  shuf24: AUC=0.7103  TPR@FPR5%=0.173
+  zero_ne: AUC=0.7673  TPR@FPR5%=0.388
+  shift5: AUC=0.8364  TPR@FPR5%=0.490

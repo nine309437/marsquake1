@@ -1,0 +1,430 @@
+% !TEX program = xelatex
+\documentclass[UTF8,10.5pt]{ctexart}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../figs/}}
+\linespread{1.18}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+
+\title{\bfseries 单台火星震检测器的判别机制\\[4pt]
+\large 2.4\,Hz 带通与一维判据\\[10pt]
+\normalsize\mdseries Discriminative Mechanism of a Single-station Marsquake Detector:\\
+a 2.4\,Hz Band-pass and a One-dimensional Criterion}
+\author{李明炫$^{1}$\\[4pt]
+\small $^{1}$ 中国石油大学（华东）地球科学与技术学院，青岛 266580\\[6pt]
+\large Mingxuan Li$^{1}$\\[2pt]
+\small $^{1}$ School of Geosciences, China University of Petroleum (East China), Qingdao 266580, China\thanks{第一作者简介：李明炫，男，2007 年生，中国石油大学（华东）地球科学与技术学院，本科在读，主要从事行星地震学与震相拾取研究。E-mail：2501030207@s.upc.edu.cn。}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+InSight 单台 20\,Hz 三分量波形上训练的小型一维卷积网络（E24 检测器），在按天留出的
+测试集上 AUC 约为 0.93。本文不追求更高的分数，而考察它实际依赖的判别信息：用整网扫频
+配随机初始化对照、第一层权重频谱与倒数第二层特征的有效维度刻画其频率与表示；用三类
+负样本做压力测试并做两种重训；再用主动学习抽取最不确定窗交人工核验，并检验 APSS 气压
+相干作为独立否决通道的可行性。结果显示，训练后的网络近似为一个以 2.4\,Hz 为中心的
+带通，输出在窄带内饱和；随机初始化网络没有频率选择性；特征可分性来自训练，却被压成
+一维判据；性能估计强烈依赖负样本构造，重训没有带来实质改善；人工核验与气压相干都不
+支持把阈值附近的虚警当作事件。可见单台检测的高 AUC 可能只是一个带通加一条判据，
+报告这类结果时应说明负样本构造并附人工复核。
+\end{abstract}
+
+\noindent\textbf{关键词：}火星震；InSight；单台检测；卷积神经网络；负样本构造；气压相干
+
+\noindent\textbf{Key words:} marsquake; InSight; single-station detection; convolutional neural network; negative-sample construction; pressure coherence
+
+\noindent\textbf{中图分类号：}P315　　　\textbf{文献标识码：}A
+
+\vspace{0.5em}
+\noindent\textbf{English abstract:} A small 1D CNN trained on InSight single-station
+20\,Hz three-component waveforms reaches an AUC of about 0.93 on held-out days. Rather
+than pushing scores higher, we examine what discriminative information the detector
+actually relies on: a sinusoid sweep with a random-initialization control, first-layer
+weight spectra and the effective dimensionality of penultimate features; stress tests
+with three classes of negatives and two retrainings; manual review of the most uncertain
+windows selected by active learning; and APSS pressure coherence as an independent veto.
+The trained network behaves approximately as a band-pass centred at 2.4\,Hz with
+saturation in a narrow band, while the random control shows no frequency selectivity.
+Class information is learned but collapses to one dimension. Performance estimates
+depend strongly on how negatives are constructed, retraining gives no substantial gain,
+and neither manual review nor pressure coherence supports treating threshold-level false
+positives as events. A high AUC can thus reflect a band-pass plus one criterion;
+detection results should report negative construction and include manual review.
+
+\section{引言}
+
+InSight 着陆器的地震计（SEIS；Lognonné et al., 2019）在火星上连续记录了两年多，
+火星震服务（MQS）靠人工检查建立了事件目录（Ceylan et al., 2021; Clinton et al., 2021），
+并据此给出了火星地震活动与浅部结构的认识（Giardini et al., 2020; Lognonné et al., 2020;
+Knapmeyer-Endrun et al., 2021; van Driel et al., 2021）。这批数据的困难是非常明显的：
+只有一个台站，事件振幅小、信噪比低，背景噪声又有明显的昼夜与季节变化，还混着着陆器
+与地震计系统相互作用产生的大气信号。风致倾斜、2.4\,Hz 附近的仪器与场地共振、
+仪器毛刺（glitch），都能在时频图上做出与事件相似的样子。
+
+深度学习在地震学中的应用已有系统综述（Bergen et al., 2019; Mousavi and Beroza,
+2022a, 2022b），其检测与拾取模型（Perol et al., 2018; Ross et al., 2018;
+Zhu and Beroza, 2019a; Zhu et al., 2019b; Mousavi et al., 2020）也正向单台、低信噪比
+数据推广。近年的深度学习在这批数据上得出了两种相反的结果。MarsQuakeNet（MQNet）用
+合成事件叠加实录噪声训练分割网络，在超过一千个火星日的连续数据上做检测，人工复核后
+找到约 60\% 的目录外事件（Dahmen et al., 2022）。Huang 等人则把地球地震数据上训练的
+相位拾取器搬到 InSight 上，“发现”了 67 个新火星震（Huang et al., 2025）；随后 Dahmen
+等人的评论指出，这 67 个检测全部对应大气噪声，多数是两次风速突发被误判成了 P 波与
+S 波（Dahmen et al., 2026）。评论依靠的是辅助的气压与风数据、风敏感频带以及偏振特征。
+Garcia et al. (2025) 在 2.4\,Hz 局部共振上用长窗相关检测震群，进一步说明 2.4\,Hz 带是
+InSight 数据上的一个关键频段。两件事放在一起，就引出一个被检测 AUC 遮住的问题，即一个在留出集上得分很高的单台
+检测器究竟依赖什么判别信息。如果它学到的只是一个带通加一个一维判据，那么高分只能说明
+“事件窗与安静窗在这些频带上可分”，并不能说明它理解了物理信号。同样地，如果负样本
+从安静窗换成带内嘈杂窗或更像事件的窗，同一个模型的可分性就可能大变。
+也就是说，检测性能并非单台数据自身的属性，它取决于模型与负样本构造的组合。
+
+本文以 E24 检测器为对象，考察整网与第一层的频率响应，倒数第二层特征在高维空间中的
+组织方式，同一模型面对不同负样本构造时的可分性变化，并检验主动学习抽出的人工核验与
+气压相干为这条路线提供独立物理判据的可行性。第 2 节介绍数据与方法，第 3 节报告结果，
+第 4 节结合领域文献讨论并说明局限，第 5 节总结。
+
+\section{数据与方法}
+
+\subsection{数据与任务定义}
+
+数据取自 InSight 着陆器地震计 XB.ELYSE.02 的 20\,Hz 三分量连续波形，通道为
+BHU、BHV、BHW（FDSN 中该台站并没有 BHZ/BHN/BHE 通道）。每个样本是一个 60\,s 窗，
+即 1200 个采样点、3 个分量。正样本取 MQS v14 目录中 Pg 到时前后 $[P_g-20\,\text{s},\,
+P_g+40\,\text{s}]$ 的窗；负样本在同一文件内随机抽取，并剔除距离任何目录到时
+$\pm120$\,s 以内的窗，以免把事件当成噪声。训练、验证、测试按天划分，避免同一天的窗
+同时出现在训练与测试里；另外留出 98 个 E23 事件作为外部集，它没有负样本，因此只统计
+平均输出概率。各划分的规模见表~\ref{tab:data}。
+
+\begin{table}[H]
+\centering
+\caption{数据划分（按天划分）\\ Data split (by day)}
+\label{tab:data}
+\begin{tabular}{lccc}
+\toprule
+划分 & 窗数 & 正样本 & 负样本 \\
+\midrule
+训练 & 2368 & 346 & 2022 \\
+验证 & 520 & 89 & 431 \\
+测试（留出天） & 504 & 75 & 429 \\
+E23 外部集 & 98 & 98 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{模型与训练}
+
+把输入窗 $x\in\mathbb{R}^{3\times T}$ 经逐道标准化
+\begin{equation}
+\tilde x_c(t)=\frac{x_c(t)-\mathrm{med}_t(x_c)}
+{1.4826\,\mathrm{MAD}_t(x_c)}
+\label{eq:norm}
+\end{equation}
+后送入四层一维卷积网络：
+\begin{equation}
+h^{(l+1)}=\mathrm{ReLU}\big(\mathrm{BN}(W_l*h^{(l)}+b_l)\big),\qquad l=1,\dots,4,
+\label{eq:conv}
+\end{equation}
+其中 $W_l$ 为卷积核，$*$ 表示卷积，BN 为批归一化。四个卷积层的通道数为
+3$\to$24$\to$48$\to$96$\to$128，核长分别为 9、7、5、3，前两层后各接一次最大池化。
+时间维上做均值与最大值池化并拼接得到 256 维向量 $\phi(x)$，再经一层 64 维隐藏层得到
+\begin{equation}
+p_\theta(x)=\sigma\big(w^\top\phi(x)+b\big).
+\label{eq:head}
+\end{equation}
+训练用带正类权重的二元交叉熵
+\begin{equation}
+L(\theta)=-\frac1N\sum_{n=1}^{N}\Big[\omega\,y_n\log p_\theta(x_n)
++(1-y_n)\log\big(1-p_\theta(x_n)\big)\Big],
+\label{eq:bce}
+\end{equation}
+其中 $y_n\in\{0,1\}$，$\omega\approx5.8$ 补偿正负样本的不平衡；优化器为 Adam
+（学习率 $10^{-3}$，权重衰减 $10^{-4}$），按验证集 AUC 早停。训练时对时间与幅值作扰动，
+并随机混入噪声窗。阈值取测试集负样本上 5\% 假警率对应的分位点，记该工作点下的真正率
+为 $\mathrm{TPR@FPR5\%}$。
+
+\subsection{四组检验}
+
+为了回答“模型学到了什么”，本文设计四组检验。第一，整网扫频：把纯正弦
+$s_f(t)=\sin(2\pi f t+\varphi)$ 送入网络，取四个相位的平均
+\begin{equation}
+p(f)=\frac14\sum_{\varphi\in\{0,\pi/2,\pi,3\pi/2\}} p_\theta(s_f),
+\label{eq:sweep}
+\end{equation}
+并配同结构、随机初始化的网络作对照。第二，第一层权重频谱：对第一层的每个卷积核
+$w_k$ 计算
+\begin{equation}
+H_k(f)=\sum_t w_k[t]e^{-2\pi i f t},
+\label{eq:kernel}
+\end{equation}
+检查它们在 2.4\,Hz 附近是否窄带。第三，特征空间：对倒数第二层特征做 PCA 与核 PCA，
+统计有效维度
+\begin{equation}
+d_{\mathrm{eff}}=\frac{(\sum_i\lambda_i)^2}{\sum_i\lambda_i^2},
+\label{eq:deff}
+\end{equation}
+其中 $\lambda_i$ 为协方差特征值，并比较降维后的线性判别 AUC 与整网 AUC。
+第四，负样本压力测试：固定同一批事件与同一个模型，只换负样本的挑法——带内嘈杂
+（通带内 RMS 最高）、安静（最静）、硬负（在特征空间里离事件质心最近）——比较三者的
+判别 AUC 与输出分布。
+
+\subsection{不确定窗与人工核验}
+
+为了看清决策边界上的样本成分，我们在 416 天的连续记录中以固定间隔抽样，
+每天取 36 个 60\,s 窗，共得到 14\,934 个候选窗。用当前检测器逐个打分，取
+$0.4<p<0.8$ 的窗作为“不确定窗”，共有 3\,882 个。随后按火星日（sol）分层，
+每个 sol 最多取 2 个，再按 $|p-0.6|$ 从小到大取 50 个，画出波形、2.4\,Hz 包络与
+时频图，交由人工标注为 event、unsure 或 not\_event。标注者不看模型分数，
+只依据波形形态并核对 MQS 目录。
+
+\subsection{气压相干检验}
+
+作为独立的物理通道，我们检查 APSS 气压是否可作为虚警的否决量。气压数据取自 NASA PDS 的
+\path{ps_bundle/data_calibrated}，每个 sol 一个 10\,Hz 的 CSV 文件；取数时用 HTTP Range
+按时间定位，只读窗口附近的数据。对已定位窗口检验了两个指标：一是 2.4\,Hz 包络与
+气压变化率 $dP/dt$ 的 Welch 相干，二是 0.02--0.3\,Hz 宽带地震信号与气压的相干，
+均取相应频段的均值
+\begin{equation}
+\gamma^2_{xy}(f)=\frac{|S_{xy}(f)|^2}{S_{xx}(f)S_{yy}(f)},
+\label{eq:coh}
+\end{equation}
+其中 $S_{xy}$ 为互功率谱，$S_{xx}$、$S_{yy}$ 为自功率谱。另取一个白昼强风时段的
+30 分钟长窗做正对照，并把数据在 $\pm60$\,s 内平移扫描各时延，以排除时钟错位造成的假阴性。
+
+\section{结果}
+
+\subsection{检测性能}
+
+训练后的检测器在留出天测试集上 AUC 约为 0.93，FPR 5\% 下召回约六成。纯正弦扫频
+（图~\ref{fig:e2e}）显示，网络近似为以 2.4\,Hz 为中心的带通：输出在窄带内饱和，
+随机初始化网络在所有频率上都停在 0.5 左右，可见频率选择性是训练出来的。还要注意，
+stride-2 抽取会把高频的一部分能量折回通带，因此频率选择性只能限制在 0--5\,Hz 的
+有效带内来谈。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{e24_e2e_freq_response.png}
+\caption{整网频率响应（训练后与随机初始化对照）。左：线性频率轴；
+中：对数频率轴；右：1.3--4.3\,Hz 细扫与混叠自检。\\ The whole-network frequency response for the trained network and a random-initialization control. Left: linear frequency axis; middle: logarithmic frequency axis; right: fine sweep over 1.3--4.3\,Hz and an aliasing check.}
+\label{fig:e2e}
+\end{figure}
+
+\subsection{第一层权重频谱}
+
+第一层有 24 个通道，每个核只有 9 个抽头（0.45\,s），其 DFT 分箱间隔约 2.2\,Hz，
+分辨不了 2.4 与 0.05\,Hz。24 个核的 $-6$\,dB 带宽都在 3\,Hz 以上，没有一个是窄带的
+2.4\,Hz 滤波器；在 0.05\,Hz 的响应与峰值响应之比的中位数接近一半。因此“几个神经元
+在 2.4\,Hz 成峰、另几个在 0.05\,Hz 成峰”的设想在第一层权重上既看不出来，也不该出现；
+整网的频率选择性来自逐层卷积、池化与输出头的组合，而不是单个卷积核（图~\ref{fig:filt}）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{e24_filter_spectra.png}
+\caption{第一层 24 个卷积核的解析频率响应，以及其 rfft。核长 0.45\,s，
+真实分箱间隔 2.22\,Hz，分辨不了 2.4 与 0.05\,Hz。\\ Analytic frequency responses of the 24 first-layer kernels and their rfft. With a kernel length of 0.45\,s, the true bin spacing is 2.22\,Hz, which cannot resolve 2.4\,Hz from 0.05\,Hz.}
+\label{fig:filt}
+\end{figure}
+
+\subsection{特征空间：一维判据}
+
+倒数第二层的 256 维特征在事件与静窗上可分，但几乎沿一个方向排开：降到两维后，
+线性判别与核 PCA 的 AUC 已接近整网；随机初始化特征与原始输入都没有结构；
+有效维度只有 2 左右，PC1 占约六成方差。反过来在 256 维上做线性判别反而不如二维，
+说明可分性被压缩到一个方向上，而不是摊开在高维。整窗对数 RMS 的 AUC 接近 0.5，
+振幅不是捷径（图~\ref{fig:pca}）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{e24_feature_pca.png}
+\caption{倒数第二层特征的 PCA / 核 PCA 散点与三组对照。训练后的特征可分，但几乎沿
+一个方向排开；随机初始化与原始输入都没有结构。\\ Scatter plots and three controls for the penultimate-layer features (PCA and kernel PCA). Features from the trained network are separable but almost one-dimensional; the random-initialization features and raw inputs show no structure.}
+\label{fig:pca}
+\end{figure}
+
+\subsection{负样本压力测试与重训}
+
+固定同一批事件与同一个模型，只换负样本的挑法：带内嘈杂窗被拒得最干净，安静窗其次，
+硬负窗最难——它的输出中位数最高，约一成越过阈值（图~\ref{fig:neg}）。带内能量大的窗
+反被判得最死，可见检测器不是能量检测器；真正难的是“模型认为像事件、标签却写着静窗”
+的硬负样本。不过硬负是按被测模型自己的特征距离挑的，带选择偏差，其数字应视为压力测试
+的下界。
+
+两次重训都没有实质收益（表~\ref{tab:retrain}）：硬负挖掘略微抬高整体 AUC，却压低了
+事件召回；边界负样本加入后整体 AUC 反而下降，外部集平均输出上升但未带来边界窗上的
+判别改善。唯一明显的变化是重训后整体排序略偏敏感。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{e24_noisy_negatives.png}
+\caption{三类负样本下的特征可分性、模型输出分布与波形对照。带内嘈杂窗的 $p$ 中位数只有
+0.004，比安静窗更容易被拒绝；硬负窗中 12\% 越过阈值。\\ Feature separability, model-output distributions and waveform examples under three classes of negatives. The in-band noisy windows have a median $p$ of only 0.004 and are rejected more easily than quiet windows; 12\% of hard negatives exceed the threshold.}
+\label{fig:neg}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{三种训练配置在留出测试集上的对比（同一测试窗、同一阈值定义）\\ Comparison of three training configurations on the held-out test set (same test windows and same threshold definition)}
+\label{tab:retrain}
+\begin{tabular}{lccc}
+\toprule
+指标 & 基线 & 硬负挖掘 & 边界负样本 \\
+\midrule
+测试 AUC & 0.9246 & 0.9273 & 0.9192 \\
+硬负集 AUC & 0.691 & 0.717 & 0.700 \\
+事件召回（FPR 5\%） & 63\% & 56\% & 60\% \\
+硬负超阈比例 & 24\% & 24\% & 21\% \\
+特征有效维 & 2.60 & 3.11 & --- \\
+E23 外部平均 $p$ & 0.783 & 0.733 & 0.838 \\
+\midrule
+训练集增量 & --- & 1011 个硬负窗（权重 2.0） & 35 个边界负窗（权重 0.5） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{人工核验与气压相干}
+
+50 个不确定窗中只有 4 个被人工判为 event（5 个 unsure、其余为 not\_event，
+表~\ref{tab:human}），且这 4 个都不在任何 MQS 到时的 $\pm120$\,s 以内。模型在
+$p\approx0.6$ 附近的犹豫主要来自背景噪声，不代表漏掉了事件；那几个被标为 event 的窗
+也缺少目录佐证。
+
+气压相干的两个指标都不成立（图~\ref{fig:apss}）：事件与虚警的相干分布几乎重合，
+30 分钟强风时段的正对照里相干也很低，时延扫描没有找到峰值。问题既不在窗口长度，
+也不在时钟，而是该台站的低频地震信号与气压之间本来就缺乏相干。
+
+\begin{table}[H]
+\centering
+\caption{50 个不确定窗的人工核验分布（2026-12-13/16）\\ Manual review of the 50 most uncertain windows (2026-12-13/16)}
+\label{tab:human}
+\begin{tabular}{lccl}
+\toprule
+标签 & 数量 & 窗编号 & 依据 \\
+\midrule
+event & 4 & 15, 16, 29, 36 & 人工判断，均无目录佐证 \\
+unsure & 5 & 5, 25, 35, 42, 45 & 形态介于事件与噪声之间 \\
+not\_event & 41 & 其余 & 人工判断为噪声或背景 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{apss_lowband.png}
+\caption{左：事件与虚警的 0.02--0.3\,Hz 地震—气压相干分布；右：30 分钟强风时段的
+三分量频率分辨相干。两条指标都没有区分力。\\ Left: seismic--pressure coherence in 0.02--0.3\,Hz for events and false alarms; right: frequency-resolved coherence of three components during a 30-min strong-wind period. Neither metric separates the two classes.}
+\label{fig:apss}
+\end{figure}
+
+\section{讨论}
+
+\subsection{与已有工作的关系}
+
+MarsQuakeNet 关心的重点是“检出更多事件并通过人工复核”，它的训练策略（合成事件加实录
+噪声）实际上是在教网络分辨事件与噪声，成功离不开足够大的带噪训练集和人工复核这一关
+（Dahmen et al., 2022）。E24 走的则是直接拿录制的正负窗做监督训练的路子。结果显示，即使
+AUC 达到 0.925，这个网络在物理上仍接近一个 2.4\,Hz 带通加一维判据。这并不否定监督检测
+的价值，但说明\textbf{检测指标本身证明不了网络学到了物理机制}；要这么说，得靠扫频、
+随机初始化、层权重与消融等独立证据。
+
+Huang 等人的例子从另一头给出警示：地球数据训练的相位拾取器在 InSight 上报告了 67 个
+新事件，随后被确证全是大气噪声（Huang et al., 2025; Dahmen et al., 2026）。他们的复核靠的是
+辅助的气压与风数据、风敏感频带和偏振。我们的经历与此一致：单台数据上，
+\emph{假阳性}（把风噪突发当成震相）比漏检更难排除。而本文的负样本全部来自静窗，
+不含带标注的风噪或 glitch 事件，所以“事件对风噪”这一层在本数据上无法验证，
+这是必须写明的边界。气压相干否决同样不成立——不是方法没找对，而是该站点的低频地震
+与气压本来就缺乏相干。这提示我们：多物理场判据能不能用，得在具体台站上实测，不能想当然。
+
+\subsection{对报告结果的建议}
+
+结合上面的结果，我们对这类单台检测研究提三条建议。第一，报 AUC 时要同时交代负样本
+的构造（安静窗、带内嘈杂窗、特征近邻硬负），否则不同论文的数字没法比。第二，性能结论
+必须同时给出召回率，因为把困难负样本压下去，代价往往就是召回下降。第三，在宣称
+“模型学到了物理特征”之前，先做整网层面的频率响应并配随机初始化对照——
+第一层权重的频谱常常把人带向错误结论。
+
+\subsection{局限}
+
+本文有六点局限。其一，测试集只有 75 个事件，负样本又全是静窗而非带标注的风噪或 glitch
+事件，“事件对风噪”的判别无法从本文数据得出。其二，硬负样本由被测模型自己的特征挑选，
+存在选择偏差，相关数字只能作为压力测试的下界。其三，多数结果只用了单一种子，
+没有给出多 seed 的方差。其四，气压数据只覆盖 47/97 个目标窗（其余 sol 在 PDS 上没有产品），
+30 分钟的正对照也只覆盖了一个强风时段。其五，20\,Hz 采样下 Nyquist 频率是 10\,Hz，
+0.02--10\,Hz 带通的上限实际取了 9.9\,Hz。其六，本文没有做去仪器响应，只使用相对
+输出概率。
+
+\section{结论}
+
+本文以 E24 检测器为例，给出一条单台火星震检测的负结果证据链：整网近似为以 2.4\,Hz
+为中心的带通；第一层卷积核是宽带的，不能支持“滤波器神经元”的解释；特征可分性来自
+训练，却被压成一维判据；性能估计强烈依赖负样本构造，重训没有实质收益；人工核验中的
+最不确定窗几乎都不是事件，气压相干否决也不成立。可见在单台数据上报告检测性能，必须
+绑定负样本构造并附人工复核；高 AUC 不等于学到了物理机制，而“把噪声判成事件”的风险
+需要在带标注的干扰样本上单独评估。
+
+\section*{数据与代码可用性}
+原始波形为 InSight XB.ELYSE.02 BH 20\,Hz 数据；
+MQS v14 目录与气压数据来自 NASA PDS。分析脚本位于 \texttt{code/e24\_detector}，
+图件位于 \texttt{figs}。代码、处理结果与稿件存档见
+\url{https://github.com/nine309437/marsquake1}，DOI：\url{https://doi.org/10.5281/zenodo.25647777}。
+
+\section*{参考文献}
+\begingroup
+\sloppy
+\small
+\setlength{\parindent}{0em}
+\setlength{\parskip}{0.30em}
+\setlength{\hangindent}{1.6em}
+\setlength{\hangafter}{1}
+
+Banerdt W B, Smrekar S E, Banfield D, et al. 2020. Initial results from the InSight mission on Mars. Nature Geoscience, 13(3): 183--189. doi:10.1038/s41561-020-0544-y.
+
+Bergen K J, Johnson P A, de Hoop M V, et al. 2019. Machine learning for data-driven discovery in solid Earth geoscience. Science, 363(6433): eaau0323. doi:10.1126/science.aau0323.
+
+Ceylan S, Clinton J F, Giardini D, et al. 2021. Companion guide to the marsquake catalog from InSight, Sols 0--478: data content and non-seismic events. Physics of the Earth and Planetary Interiors, 310: 106597. doi:10.1016/j.pepi.2020.106597.
+
+Clinton J F, Ceylan S, van Driel M, et al. 2021. The Marsquake catalogue from InSight, sols 0--478. Physics of the Earth and Planetary Interiors, 310: 106595. doi:10.1016/j.pepi.2020.106595.
+
+Dahmen N L, Clinton J F, Meier M-A, et al. 2022. MarsQuakeNet: a more complete marsquake catalog obtained by deep learning techniques. Journal of Geophysical Research: Planets, 127(11): e2022JE007503. doi:10.1029/2022JE007503.
+
+Dahmen N, Ceylan S, Clinton J, et al. 2026. Comment on ``Detection of Marsquakes on InSight data using deep learning'' by Huang et al. (2025). Geophysical Journal International, 246(3). doi:10.1093/gji/ggag235.
+
+Garcia R F, Clemente I, Drilleau M, et al. 2025. Detection of Marsquake nests in InSight data. Journal of Geophysical Research: Planets, 130: e2024JE008782. doi:10.1029/2024JE008782.
+
+Giardini D, Lognonné P, Banerdt W B, et al. 2020. The seismicity of Mars. Nature Geoscience, 13(3): 205--212. doi:10.1038/s41561-020-0539-8.
+
+Huang X, Zhang Y, Greenhalgh S, et al. 2025. Detection of Marsquakes on InSight data using deep learning. Geophysical Journal International, 243(1). doi:10.1093/gji/ggaf318.
+
+Knapmeyer-Endrun B, Panning M P, Bissig F, et al. 2021. Thickness and structure of the Martian crust from InSight seismic data. Science, 373(6553): 438--443. doi:10.1126/science.abf8966.
+
+Lognonné P, Banerdt W B, Giardini D, et al. 2019. SEIS: Insight's seismic experiment for internal structure of Mars. Space Science Reviews, 215(1): 12. doi:10.1007/s11214-018-0574-6.
+
+Lognonné P, Banerdt W B, Pike W T, et al. 2020. Constraints on the shallow elastic and anelastic structure of Mars from InSight seismic data. Nature Geoscience, 13(3): 213--220. doi:10.1038/s41561-020-0536-y.
+
+Mousavi S M, Ellsworth W L, Zhu W, et al. 2020. Earthquake transformer---an attentive deep-learning model for simultaneous earthquake detection and phase picking. Nature Communications, 11: 3952. doi:10.1038/s41467-020-17591-w.
+
+Mousavi S M, Beroza G C. 2022a. Deep-learning seismology. Science, 377(6607): eabm4470. doi:10.1126/science.abm4470.
+
+Mousavi S M, Beroza G C. 2022b. Machine learning in earthquake seismology. Annual Review of Earth and Planetary Sciences. doi:10.1146/annurev-earth-071822-100323.
+
+Perol T, Gharbi M, Denolle M. 2018. Convolutional neural network for earthquake detection and location. Science Advances, 4(2): e1700578. doi:10.1126/sciadv.1700578.
+
+Ross Z E, Meier M-A, Hauksson E, et al. 2018. Generalized seismic phase detection with deep learning. Bulletin of the Seismological Society of America, 108(5A): 2894--2901. doi:10.1785/0120180080.
+
+van Driel M, Ceylan S, Clinton J F, et al. 2021. High-frequency seismic events on Mars observed by InSight. Journal of Geophysical Research: Planets, 126(2): e2020JE006670. doi:10.1029/2020JE006670.
+
+Zhu W, Beroza G C. 2019a. PhaseNet: a deep-neural-network-based seismic arrival time picking method. Geophysical Journal International, 216(1): 261--267. doi:10.1093/gji/ggy423.
+
+Zhu W, Mousavi S M, Beroza G C. 2019b. Seismic signal denoising and decomposition using deep neural networks. IEEE Transactions on Geoscience and Remote Sensing, 57(11): 9476--9488. doi:10.1109/TGRS.2019.2926772.
+
+\endgroup
+
+\end{document}

@@ -1,0 +1,3 @@
+best val AUC 0.9193
+test (held-out days) AUC 0.9085  n=504
+E23 external AUC nan  n=98（特征/阈值曾用 E23 选过，仅参考）

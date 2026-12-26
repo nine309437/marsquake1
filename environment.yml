@@ -1,0 +1,21 @@
+# 阶段一环境规格
+# 用法：conda env create -f environment.yml
+# 注意：PyTorch 不在本文件里装，见 requirements.txt 顶部说明
+
+name: mars
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - jupyterlab
+  - ipykernel
+  - h5py
+  - xarray
+  - netcdf4
+  - pip:
+      - -r requirements.txt

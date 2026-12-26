@@ -1,0 +1,12 @@
+model test_auc     test_tpr5    e23_auc      e23_tpr5     combined_auc combined_tpr5
+s0    0.9246       0.6267       0.8343       0.4796       0.9218       0.6031      
+s1    0.9085       0.5067       0.8035       0.3776       0.9044       0.5153      
+s2    0.9211       0.6133       0.8386       0.5000       0.9201       0.6031      
+s3    0.9179       0.5733       0.8072       0.3673       0.9120       0.5687      
+
+test_auc       mean 0.9180  sd 0.0060  min 0.9085  max 0.9246
+test_tpr5      mean 0.5800  sd 0.0467  min 0.5067  max 0.6267
+e23_auc        mean 0.8209  sd 0.0157  min 0.8035  max 0.8386
+e23_tpr5       mean 0.4311  sd 0.0592  min 0.3673  max 0.5000
+combined_auc   mean 0.9146  sd 0.0070  min 0.9044  max 0.9218
+combined_tpr5  mean 0.5725  sd 0.0359  min 0.5153  max 0.6031

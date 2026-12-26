@@ -1,0 +1,32 @@
+=== apollo download 2026-11-24 22:36:17 ===
+[S12] XA.S12..ATT  1.7 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12..MH1  6.6 Hz  1969-11-19 -> 1974-10-16  npts??
+[S12] XA.S12..MH2  6.6 Hz  1969-11-19 -> 1974-10-16  npts??
+[S12] XA.S12..MHZ  6.6 Hz  1969-11-19 -> 1974-10-16  npts??
+[S12] XA.S12..SHZ  53.0 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.00.MH1  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.00.MH2  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.00.MHZ  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.01.MH1  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.01.MH2  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S12] XA.S12.01.MHZ  6.6 Hz  1969-11-19 -> 1977-09-30  npts??
+[S14] channel query failed: FDSNNoDataException
+[S15] channel query failed: FDSNNoDataException
+[S16] channel query failed: FDSNNoDataException
+[S12] OK  tr=4  ch=ATT,MH1,MH2,MHZ  fs=1.7,6.6  -> XA.S12.19710101T00.mseed (0.02 MB)
+[S14] waveform failed: FDSNNoDataException: No data available for request.
+HTTP Status code: 204
+Detailed response of server:
+
+
+[S15] waveform failed: FDSNNoDataException: No data available for request.
+HTTP Status code: 204
+Detailed response of server:
+
+
+[S16] waveform failed: FDSNNoDataException: No data available for request.
+HTTP Status code: 204
+Detailed response of server:
+
+
+=== done: 1 stations downloaded ===

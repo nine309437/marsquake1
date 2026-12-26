@@ -1,0 +1,14 @@
+样本：测试集 事件 75 + 静窗 100（测试集全量 75/429）；特征 = head 前 256 维 cat[mean,max]
+参考：该模型 test AUC=0.9246（n=504），best val AUC=0.9388
+
+== 全维（对数不考虑 2D 投影）==
+训练后特征 256d             silhouette=+0.223  5NN-LOO acc=0.686
+随机初始化 256d             silhouette=+0.003  5NN-LOO acc=0.617
+原始输入 3600d             silhouette=+0.010  5NN-LOO acc=0.566
+训练后特征 验证集              silhouette=+0.303  5NN-LOO acc=0.847
+
+== 2 维视图 ==
+训练后 PCA            2D-LDA AUC(CV)=0.886  silhouette=+0.284  (累计解释方差 0.77)
+训练后 核PCA           2D-LDA AUC(CV)=0.878  silhouette=+0.298  (累计解释方差 nan)
+随机初始化 PCA          2D-LDA AUC(CV)=0.601  silhouette=-0.031  (累计解释方差 0.83)
+原始输入 PCA           2D-LDA AUC(CV)=0.429  silhouette=+0.004  (累计解释方差 0.21)

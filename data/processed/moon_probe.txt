@@ -1,0 +1,12 @@
+=== moon seismic probe v2  22:35:25 ===
+[IRIS] STA XA.S12 1969-11-19 -> 1977-09-30  ALSEP 12, Oceanus Procellarum, Moon
+[IRIS] STA XA.S14 1971-02-05 -> 1977-09-30  ALSEP 14, Fra Mauro, Moon
+[IRIS] STA XA.S15 1971-07-31 -> 1977-09-30  ALSEP 15, Hadley Rille, Moon
+[IRIS] STA XA.S16 1972-04-21 -> 1977-09-30  ALSEP 16, Descartes, Moon
+[EARTHSCOPE] STA XA.S12 1969-11-19 -> 1977-09-30  ALSEP 12, Oceanus Procellarum, Moon
+[EARTHSCOPE] STA XA.S14 1971-02-05 -> 1977-09-30  ALSEP 14, Fra Mauro, Moon
+[EARTHSCOPE] STA XA.S15 1971-07-31 -> 1977-09-30  ALSEP 15, Hadley Rille, Moon
+[EARTHSCOPE] STA XA.S16 1972-04-21 -> 1977-09-30  ALSEP 16, Descartes, Moon
+[ORFEUS] connect failed: FDSNNoServiceException
+total hits: 8
+=== probe finished; see data\processed\moon_probe.txt ===

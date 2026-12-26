@@ -1,0 +1,48 @@
+# --- raw waveforms and large inputs (not distributed; see DATA_SOURCES.md) ---
+data/raw/
+*.mseed
+*.miniseed
+*.sac
+*.hdf5
+*.h5
+*.m4a
+*.wav
+conf/
+literature/
+papers/
+
+# --- regenerable caches and build products ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+*.egg-info/
+.piptmp/
+*.npz
+*.pkl
+*.npy
+/paper/*.log
+*.aux
+*.out
+*.synctex.gz
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+runs/
+wandb/
+tb_logs/
+png*/
+
+# --- editors / system ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- old rerun directories ---
+.rerun_*/
+.stage/

@@ -1,0 +1,22 @@
+# Python 3.11 (tested with 3.11.16)
+#
+# PyTorch: install the wheel that matches your CUDA version first, or use
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+# The experiments in this repository were run with torch 2.9.1+cu128 on an
+# RTX 5060 Laptop GPU (sm_120).  The E24 detector also trains on CPU (~3 min).
+#
+# Usage:
+#   pip install -r requirements.txt
+
+numpy
+scipy
+matplotlib
+pandas
+obspy>=1.4
+seisbench>=0.7
+scikit-learn
+PyWavelets
+xgboost
+tqdm
+tensorboard
+torch

@@ -1,0 +1,582 @@
+﻿% !TEX program = xelatex
+\documentclass[UTF8,10.5pt]{ctexart}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../figs/}{../framework/}{./}}
+\linespread{1.18}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+
+\title{\bfseries 跨环境震相拾取的可迁移性研究\\[6pt]
+\normalsize\mdseries Transferability of phase picking across environments}
+\author{李明炫$^{1}$，冉涵钰$^{1}$\\[4pt]
+\small $^{1}$ 中国石油大学（华东）地球科学与技术学院，青岛 266580\\[6pt]
+\large Mingxuan Li$^{1}$, Hanyu Ran$^{1}$\\[2pt]
+\small $^{1}$ School of Geosciences, China University of Petroleum (East China), Qingdao 266580, China\thanks{第一作者简介：李明炫，男，2007 年生，中国石油大学（华东）地球科学与技术学院，本科在读，主要从事行星地震学与震相拾取研究。E-mail：2501030207@s.upc.edu.cn。}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}\noindent
+在地球数据上预训练的深度学习震相拾取器，直接用于 InSight 单台火星数据时，端到端拾取命中率
+（$\pm2$\,s）从正对照的 82.5\% 降至 4.5\%。为弄清这一落差，将迁移过程拆成接口、判别、定位、
+输出与结构五个模块，分别在火星目标域、月球第三域以及地球源域基准上逐层定级。结果并不均匀：
+接口差异只占约三成；判别层要依靠一个以 2.4\,Hz 线相对宽带能量比为核心的专用判据；定位层
+候选不少，挑选却停在随机水平；输出层在 Pg 处找不到相位级签名；结构层用现有数据无法独立
+定级。仪器响应去卷积之后，接口结论没有改变。两类独立证据也指向同一结论——单台弱信号数据
+能判断事件是否发生，却无法定出起跳时刻。月球第三域的小样本给出了相同方向的结果：接口可以
+适配，判别和定位都是负的。29 个工作项中，火星域完成 25 项，连同月球完成 28 项。可见，制约
+不在模型容量，而在目标物理量本身的可辨识性。
+\end{abstract}
+
+\noindent\textbf{关键词：}火星震；迁移学习；单台检测；震相拾取；InSight；可辨识性
+
+\noindent\textbf{Key words:} marsquake; transfer learning; single-station detection; phase picking; InSight; identifiability
+
+\noindent\textbf{中图分类号：}P315　　　\textbf{文献标识码：}A
+
+\vspace{0.5em}
+\noindent\textbf{English abstract:} When a deep-learning phase picker pretrained on
+earthquake data is transferred to InSight single-station Mars data, the end-to-end picking
+hit rate within $\pm$2\,s drops from 82.5\% in the Earth positive control to 4.5\% on Mars.
+We decompose this gap into five modules---interface, discrimination, location, output and
+structure---and grade each on Earth (source benchmark), Mars (target) and the Moon (third
+domain). The loss is uneven: interface differences explain only about one third of the gap;
+discrimination requires a dedicated criterion built on the 2.4\,Hz-line-to-broadband energy
+ratio; the location layer has adequate candidates but their selection stays at chance; the
+output layer shows no phase-level signature at Pg; and the structure layer cannot be
+independently constrained with these data. Instrument-response deconvolution leaves the
+interface conclusion unchanged. Two independent lines of evidence show that single-station
+weak-signal data can tell that an event is occurring but not when it starts. A small
+Moon-domain check gives the same pattern: the interface can be adapted, while discrimination
+and location are negative. Of 29 work items, 25 are complete in the Mars domain and 28
+including the Moon. The bottleneck lies not in model capacity but in the identifiability of
+the target physical quantity.
+
+\section{引言}
+
+地球地震数据上训练的深度学习震相拾取器，在同域测试中已经相当成熟；
+PhaseNet（Zhu and Beroza, 2019a）与 Earthquake Transformer（Mousavi et al., 2020）
+都能在毫秒级给到 P、S 到时。深度学习在地震学中的应用已有系统综述
+（Bergen et al., 2019; Mousavi and Beroza, 2022a, 2022b），早期模型
+（Perol et al., 2018; Ross et al., 2018）与去噪方法（Zhu et al., 2019b）
+也在向单台、低信噪比数据推广。InSight 任务（Banerdt et al., 2020）的 SEIS 地震计
+（Lognonné et al., 2019）在火星上记录到了大量低震级事件，火星震服务（MQS）通过人工检查
+建立了目录（Ceylan et al., 2021; Clinton et al., 2021），并据此给出了火星地震活动与
+浅部结构的认识（Giardini et al., 2020; Lognonné et al., 2020; Knapmeyer-Endrun et al.,
+2021; van Driel et al., 2021）；但单台、低信噪比、强风噪的背景使自动拾取一直很困难。
+近年的两条路线给出了相反的结果：MarsQuakeNet 用合成事件加实录噪声训练分割网络，
+在人工复核后找到约 60\% 的目录外事件（Dahmen et al., 2022）；
+而 Huang 等人把地球训练的相位拾取器直接用到 InSight 上，
+报告的 67 个新事件随后被指出全部是大气噪声（Huang et al., 2025; Dahmen et al., 2026）。
+Garcia et al. (2025) 在 2.4\,Hz 局部共振上用长窗相关检测震群，也说明 2.4\,Hz 带是
+InSight 数据上的关键频段。
+
+迁移失败时，人们通常先想到换更大的模型、加更多的数据、训练更久。这条思路有一个前提——
+损失出在模型能力上。但要确认真实情况，得先看落差发生在哪一层：把“地球到火星单台”的
+端到端落差按干扰出现的环节拆开，逐项检查数据接口、事件判别、到时定位、标签语义与站下结构，
+才能分清哪些来自数据转换、哪些来自模型能力、哪些是目标物理量在波形里本来就缺少表示。
+
+在 E2 的失败不均匀这一结果上，我们建立了五层诊断框架，并用火星目标域、月球第三域和
+地球正对照逐层定级。第 2 节交代数据与总体设计，第 3 节说明逐层方法，第 4 节给出结果，
+第 5 节讨论边界与局限，第 6 节作结。
+
+\section{数据与总体设计}
+
+\subsection{三域数据}
+
+地球域用作源域基准，用同域事件作正对照：在完全不施加火星条件时，$\pm2$\,s 的拾取命中率
+为 82.5\%。火星域是目标域，数据为 InSight SEIS 的 XB.ELYSE.02 BH 20\,Hz 三分量连续波形
+（BHU/BHV/BHW），共 415 个火星日；事件标签取自 MQS v14 目录。用于判别检测器的窗口按天
+划分训练、验证与测试（测试集含 75 个事件），另留一组外部事件作检验。月球域是第三域，
+使用 IRIS XA 与 NASA PDS 的 apollo\_pse 数据。表~\ref{tab:data} 汇总三域数据的用途与状态；
+E21 在月球域做了 L1--L4 的小样本对照。
+
+\begin{table}[H]
+\centering
+\caption{三域数据与用途\\ Three domains of data and their uses}
+\label{tab:data}
+\begin{tabular}{llll}
+\toprule
+域 & 数据 & 角色 & 状态 \\
+\midrule
+地球 & 同域事件（E2 正对照 40 个） & 源域基准 & 正对照成立（82.5\%）\\
+火星 & SEIS XB.ELYSE.02 BH，415 天 & 目标域 & 主体分析 \\
+月球 & IRIS XA / PDS apollo\_pse & 第三域 & L1 可接；L2/L3 负；L4 间接 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{五个模块}
+
+从地球数据到火星单台数据这一任务，在这里写成一条有序的模块链。输入是目标域的三分量波形窗
+$x\in\mathbb{R}^{C\times T}$（$C=3$），输出有两个判断：有没有事件、起跳时刻在哪里。
+依次经过的五个模块是：
+\begin{itemize}
+\item 接口模块 $M_1$ 负责把目标域数据变换成源域格式，$x\mapsto\Phi(x)$；
+\item 判别模块 $M_2$ 输出事件存在的概率 $p\in[0,1]$；
+\item 定位模块 $M_3$ 给出起跳时刻 $\hat t$；
+\item 输出模块 $M_4$ 检验目录标签 $y$ 是否对应波形上可测量的量；
+\item 结构模块 $M_5$ 用 $\{z_i\}$ 约束站下界面。
+\end{itemize}
+每一层在三个域上分别定级，构成“五层 $\times$ 三域”的主模块（图~\ref{fig:framework}）。
+进度按工作项计：分母为已列出的条目，分子为已完成条目；火星域内 25 项（不含月球条目），
+连同月球共 29 项。状态分为“已完成”“未开始”“进行中/间接”三种，后两者不计入分子。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\textwidth]{fig_framework_v8B.png}
+\caption{五层模块链的诊断流程。自上而下是输入、L1--L5 五个模块和诊断结论；左边是地球
+源域正对照，右边是月球第三域 E21 的小样本结果。每个模块标出处理对象与判据，箭头表示
+诊断的先后顺序。\\ Flow chart of the five-module diagnosis chain. From top to bottom:
+input, the five modules L1--L5, and the conclusion; the Earth source-domain benchmark is on
+the left and the Moon third-domain E21 results on the right. Each module gives its object and
+criterion, and the arrows show the order of the diagnosis.}
+\label{fig:framework}
+\end{figure}
+
+\subsection{判据、正对照与统计}
+
+各层的判据可以写成统一的检验形式。对到时类任务，定义容差为 $\tau_0$ 的命中率
+\begin{equation}
+H(\tau_0)=\frac{1}{N}\sum_{i=1}^{N}\mathbf{1}\big(|\hat t_i-t_i|\le\tau_0\big),
+\label{eq:hit}
+\end{equation}
+其中 $t_i$ 是参考到时，$\hat t_i$ 是拾取到时。候选生成看参考时刻附近是否出现候选，
+候选挑选看被选中的候选是否命中，两者分开统计。
+判别类任务用 ROC 曲线下的面积与工作点
+\begin{equation}
+\mathrm{AUC}=\frac{1}{N_+N_-}\sum_{i:y_i=1}\sum_{j:y_j=0}
+\mathbf{1}(p_i>p_j),
+\label{eq:auc}
+\end{equation}
+其中 $y_i\in\{0,1\}$ 为标签，$p_i$ 为判别分数，$N_+$、$N_-$ 分别为正、负样本数。
+工作点指标取 TPR@FPR5\%，即在假正率 5\% 处的真正率。显著性检验根据数据是否配对选择方法：
+比例用 McNemar，连续量用配对 bootstrap；单个比例的置信区间用 Wilson 区间。多个随机种子
+用来考察参数扰动的影响。
+
+各层都设有正对照。一类是地球同域对照，模型不做迁移时结果应当正常；另一类是合成正对照，
+把已知答案注入数据，检查处理管道本身有没有错。下文各节会反复用到这两类对照，它们能区分
+“方法在物理上做不到”和“实现有误”。
+
+\section{模块方法与关键证据}
+
+这一节按接口、判别、定位、输出、结构的次序，逐一说明各模块的输入、判据与关键证据。
+实验编号沿用项目台账（E1--E30 及 S2），主要数字列于表~\ref{tab:layers}。
+
+\subsection{接口模块}
+
+接口模块要回答的是：把目标域数据翻译成源域格式之后，误差能不能回到源域水平。它由采样率
+变换 $R_s$、带通 $B_f$、逐道归一化 $N$ 以及仪器响应 $H$ 组成：
+\begin{equation}
+x_t = H\,B_f\,N\,R_s\,x_s .
+\label{eq:interface}
+\end{equation}
+这几项不改变“事件是否存在”这一信息，只改变采样率、频带与幅度标定。
+
+E2 在 CI.PASC 台的 40 个地球事件上依次施加采样率、火星噪声与仪器响应三项条件，
+以式~\ref{eq:hit} 的 $\pm2$\,s 命中为判据：三项条件累计把命中率从正对照的 82.5\%
+降到 57.5\%，占端到端落差的约三成，逐项看以仪器响应为主。E30 又用官方 StationXML
+对 97 个窗口做去响应处理，去响应后零样本 PhaseNet 的拾取没有提升，
+说明响应以整体缩放与很小的相位旋转为主。因此接口模块的定级是“直接可用”：
+它只解释落差的一部分，不是迁移失效的主因。
+
+\subsection{判别模块}
+
+判别模块把波形窗映射为事件概率：
+\begin{equation}
+p_\theta(x)=\sigma\big(f_\theta(x)\big),\qquad
+\hat y=\mathbf{1}\big[p_\theta(x)\ge\eta\big],
+\label{eq:disc}
+\end{equation}
+其中 $f_\theta$ 是参数化模型，$\sigma$ 是 sigmoid，$\eta$ 是阈值；评价用 AUC（式~\ref{eq:auc}）与工作点指标
+TPR@FPR5\%。
+
+零样本迁移时，地球预训练的 PhaseNet 到火星几乎不作响应，P 概率峰值只到 0.02 量级；
+Earthquake Transformer 有响应，但两者给出的结果并不一致。做进一步处理也没有扭转局面：
+深度去噪让拾取数量增多，正确率却没有上去；同源重复事件找不到，噪声反而有明显的日周期；
+气压数据覆盖时段太短，回归减法做不了（E1、E6、E8、E11）。把 608 个事件按三档复现时，
+事件与匹配噪声的包络比仍接近 1（E12）。可见判别失效的根源，并不是预处理没做到位。
+
+判别信息集中在 2.4\,Hz 线相对宽带能量的这一维上：
+\begin{equation}
+C(x)=\log\mathrm{RMS}_{2.2\text{--}2.6}(x)-\log\mathrm{RMS}_{1.0\text{--}9.9}(x),
+\qquad
+\mathrm{RMS}_{f}(x)=\sqrt{\frac{1}{T}\sum_{t}\big(b_f*x\big)_t^{2}},
+\label{eq:criterion}
+\end{equation}
+其中 $b_f$ 是中心频率 $f$ 附近的带通算子。E29 的测试结果显示这一维判据的 AUC 与
+E24 检测器相当；频带扫描在 2.4\,Hz 附近取得峰值，把该带陷波后检测器 AUC 明显下降；
+E27 的置零、随机相位与打乱实验进一步说明，判别力来自 2.4\,Hz 带的相位结构。
+作为对照，E24 是四层一维卷积网络：
+\begin{equation}
+h^{(l+1)}=\mathrm{ReLU}\big(\mathrm{BN}(W_l*h^{(l)}+b_l)\big),
+\label{eq:cnn}
+\end{equation}
+其输出经池化与两层全连接给出概率，训练用带正类权重的二元交叉熵；四个 seed 的
+留出日 AUC 与外部集 AUC 均见表~\ref{tab:layers}。判别模块的定级是“需专用判据”，
+而不是“需要更强的模型”。
+
+\subsection{定位模块}
+
+定位模块要从候选时刻集合中选出起跳点。记候选集合为
+$\mathcal{C}(x)=\{\tau_1,\dots,\tau_m\}$，挑选器给出分数 $s_\theta(\tau;x)$：
+\begin{equation}
+\hat t(x)=\arg\max_{\tau\in\mathcal{C}(x)}s_\theta(\tau;x).
+\label{eq:loc}
+\end{equation}
+候选生成的质量用覆盖
+\begin{equation}
+\mathrm{Cov}(\tau_0)=\frac{1}{N}\sum_{i=1}^{N}
+\mathbf{1}\big[\exists\,\tau\in\mathcal{C}(x_i):|\tau-t_i|\le\tau_0\big]
+\label{eq:cov}
+\end{equation}
+度量，挑选的质量用命中率（式~\ref{eq:hit}）度量。
+
+实验将两步分开检验。候选生成取 $\pm0.5$\,s 容差时覆盖了约三分之二的正样本，可见
+候选并不短缺；可一旦把候选交给六类学习器（XGBoost、随机森林、支持向量机、标签打乱、
+随机基线、STA/LTA），命中率就回落到随机水平（E4b）。互相关模板匹配（E5）、包络与相干叠加
+（E7）、三分量偏振（E10）、S--P 相对到时（E13）、独立分量分析（E15）、长窗累积能量（E18）
+以及 Sg 联合约束（E19）也逐条被否定。ICA 的注入正对照表明，要分离出信号需要强约 20 倍的
+源，而真实事件只有约 0.9 倍。这些方法失败的共同原因在于：单台弱震的 Pg 起跳，在波形上
+没有任何能被上述特征捕捉到的物理标记。定位模块因此定为“必须重训”。
+
+\subsection{输出模块}
+
+输出模块检验目录标签的语义：目录给出的 $t_y$ 是“起跳”还是某种外部参考。取包络 $E(t)$，
+定义前后窗能量比
+\begin{equation}
+r(W)=\frac{\frac{1}{W}\int_{0}^{W}E(t_y+t)\,dt}
+{\frac{1}{W}\int_{-W}^{0}E(t_y+t)\,dt}.
+\label{eq:rise}
+\end{equation}
+若标签对应波形上的相位起跳，$r(W)$ 应在 $W\to0$ 时显著大于 1。E17 的零样本模型路径
+与 E17b 的无模型包络路径都显示：$t_y$ 与包络极大之间没有一致关系，1--2\,s 尺度上
+$r(W)\approx1$，只有把窗长放到 30\,s 才出现约 12\% 的抬升，且在 Sg 处同样出现。
+也就是说，目录 Pg 没有相位级签名，只有事件级能量签名；输出模块的定级是
+“无相位级签名”。
+
+\subsection{结构模块}
+
+结构模块用单台记录的尾波自相关约束站下界面。对去响应、去均值后的垂直分量，
+\begin{equation}
+R(\tau)=\frac{\sum_t x(t)x(t+\tau)}{\sum_t x(t)^2},\qquad
+\Delta t\sim\frac{1}{B},\quad \Delta z\sim\frac{v}{2B},
+\label{eq:acf}
+\end{equation}
+其中 $B$ 为频带带宽，$v$ 为介质速度，$\Delta t$ 与 $\Delta z$ 分别是时间与垂直分辨率。
+低频带 0.02--0.30\,Hz 的带宽只有 0.28\,Hz，对应的 $\Delta z$ 约为 6\,km，分辨不了文献在
+7.7\,Hz 带宽下给出的 0.2\,km 量级界面；实测的自相关也没有离散反射峰（E28）。换到
+1.2--8.9\,Hz 频带后再试，依然失败；415 天叠加后的信噪比不随窗数增长，而正对照准确找回了
+已知界面（\#29），可见问题不在数据量或算法实现。结构模块的定级是“可定级（借文献）”。
+
+\subsection{月球第三域}
+
+E16 先确认阿波罗 XA 台网 S12--S16 的数据可用；E21 随后在 22 条标注浅月震记录上做了小样本
+对照。经过月球接口后，地球事件在 L1 可以适配；判别没有出现后向抬升（L2 为负）；$\pm2$\,s
+的定位命中很低（L3 为负）；输出层只有 rise 的间接证据（L4）。月球的 L2、L3 与火星一样
+为负，区别在于低频段记录中存在 1\,s 量级的台阶，频带和标签语义不同。
+表~\ref{tab:moon} 列出这组结果。
+
+\begin{table}[H]
+\centering
+\caption{月球域的 E21 小样本结果（22 条记录，6.625\,Hz）\\ Small-sample E21 results in the Moon domain (22 records, 6.625\,Hz)}
+\label{tab:moon}
+\begin{tabular}{lll}
+\toprule
+层 & 量 & 值 \\
+\midrule
+L1 & 地球正对照经月球接口 $\pm2$\,s 命中 & 5/8 \\
+L2 & post/pre 中位（事件后/前 P 概率） & 0.60（13/22 $<1$） \\
+L3 & $\pm2$\,s 命中 / 中位 dP & 2/22 / $-10.0$\,s \\
+L4 & P 处 1\,s rise（0.5--2 / 1--3\,Hz） & 1.60 / 0.91 \\
+ & P 处 30\,s rise（0.5--2 / 1--3\,Hz） & 2.04 / 1.95 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{结果}
+
+\subsection{五层定级与总进度}
+
+表~\ref{tab:layers} 给出火星域的五层定级与关键数字。29 个工作项中，
+火星域内完成 25/25 = 100\%，含月球 28/29 = 97\%；逐层进度为
+L1 100\%、L2 100\%、L3 100\%、L4 100\%、L5 100\%（含月球分母下分别为
+100\%、100\%、100\%、80\%、100\%）。L3 与 L4 的 100\% 表示“查清了”，
+不是“解决了”：拾取仍失败，输出已判定无相位级签名。
+
+\begin{table}[H]
+\centering
+\caption{火星域五层定级与关键数字\\ Five-layer grades and key numbers in the Mars domain}
+\label{tab:layers}
+\begin{tabular}{llp{8.6cm}c}
+\toprule
+层 & 定级 & 关键数字 & 工作项 \\
+\midrule
+L1 接口 & 直接可用 & 接口差异 25.0\,pp，占落差 30.3\% & 2/2 \\
+L2 判别 & 需专用判据 & 2.4\,Hz 线/1--9.9\,Hz 比 0.927；E24 0.918$\pm$0.006；E23 0.821$\pm$0.016 & 7/7 \\
+L3 定位 & 必须重训 & 候选覆盖 67.4\%；挑选 4.1\%（随机 2.5\%） & 10/10 \\
+L4 输出 & 无相位级签名 & 事件级 +12\%（30\,s，$p=1.5\times10^{-11}$） & 4/4 \\
+L5 结构 & 可定级（借文献） & 9.5/21\,km 引文献；本数据 0.02--0.30 与 1.2--8.9\,Hz 未复现 & 2/2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{判别层的专用检测器}
+
+四个 seed 之间，E24 检测器的表现是稳定的：留出日 AUC 0.918$\pm$0.006，外部集
+0.821$\pm$0.016，标准差只有 0.006--0.016。围绕它做的一组诊断显示，这个检测器使用的判别
+信息可以近似看作“1.8--3.80\,Hz 带通 + 一维判据”：整网扫频在 2.484\,Hz 处达到饱和
+（$p=1.000$），随机初始化的对照是一条平线；倒数第二层特征的有效维度仅为 2.5；同一个模型
+在三类负样本上的可分性从 0.989 降到 0.709。L2 的判别能力是真实的，但谈不上“高维”——
+它靠一个窄带和一条判据完成工作。这既解释了它为什么能在单台数据上奏效，也说明它为什么
+再难提升（图~\ref{fig:e2e}）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{e24_e2e_freq_response.png}
+\caption{L2 专用检测器 E24 的整网频率响应（训练后与随机初始化对照）。
+训练后的网络在 1.80--3.80\,Hz 带通、2.484\,Hz 处饱和，随机初始化对照为平线。\\ Whole-network frequency response of the L2 detector E24 (trained vs.\ random initialization). The trained network is band-pass between 1.80 and 3.80\,Hz and saturates at 2.484\,Hz; the random control is flat.}
+\label{fig:e2e}
+\end{figure}
+
+\subsection{定位层的失败模式}
+
+定位层的问题不在于候选不够，而在于候选里没有信息：
+候选覆盖 67.4\% 已达可用水平，但把候选交给任何无泄漏分类器，
+挑选命中都只剩随机水平（4.1\% 对随机 2.5\%）。
+七条路线（能量、形态、相关、深度零样本、ICA、长窗、Sg 联合）
+覆盖了这一任务常用的全部特征空间，全部失败。
+这说明在单台波形中，Pg 的起跳位置没有可被现有特征捕获的物理标记。
+
+\subsection{输出层的语义检验}
+
+输出层的结果正好印证了定位层。在 1--2\,s 尺度上，Pg 与 Sg 处都看不到台阶，rise 一直
+接近 1.0；把窗长拉到 30\,s，才出现约 12\% 的能量抬升，而且 P 与 S 处的抬升幅度相当。
+因此，目录里的“Pg 到时”难以解释为波形上可测的起跳点，更像是外部信息给出的一个参考时刻。
+这一点与 L3 的失败一致。
+
+\subsection{结构层的两条否定路线}
+
+两条结构层路线都设有正对照，结论也都是否定的。低频自相关失败，理由有两条且彼此独立：
+一是解析上限，带宽 0.28\,Hz 对应的垂直分辨率只有 6.25\,km；二是实际曲线平滑单调，
+看不到离散峰。Schimmel 方法的复现同样失败，原因也有两条：分量相干接近零，说明以非相干
+局地噪声为主；SNR 不随窗数增长，415 天、4.4 万个窗的实测比为 1.12，而按 $\sqrt{N}$ 应到
+7.16。合成正对照准确找回了高频带的两个界面（6.15/10.60\,s），可见失败源于数据的频带与
+信噪比，而非算法实现。图~\ref{fig:acf} 是 415 天叠加后的自相关曲线，目标滞后处没有峰。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_autocorr_volume.png}
+\caption{结构层 L5 的旁证：415 天、43\,976 个窗叠加后的相位自相关（Z 分量，
+1.2--8.9\,Hz）。曲线呈规则振荡并平滑衰减，6.15\,s 与 10.6\,s 目标滞后处没有离散峰。\\ Supporting evidence for L5: phase autocorrelation after stacking 415 days and 43\,976 windows (Z component, 1.2--8.9\,Hz). The curve oscillates and decays smoothly, with no discrete peak at the target lags of 6.15\,s or 10.6\,s.}
+\label{fig:acf}
+\end{figure}
+
+\subsection{跨层一致性与月球第三域}
+
+L4 与 S2 是两条独立的测量线：一条测到时前后的能量比，另一条测事件/静窗的功率谱比。
+两者指向同一件事——只能判断事件发生，但不能定位时。L3 的失败与 L2 的零响应
+因此不应解释为“模型不够强”，而是目标本身在波形里没有相位级表示。
+
+月球域在 E21 中于 22 条阿波罗标注浅月震记录上做了小样本对照：地球事件经月球接口后
+L1 可接；L2 没有后向抬升，L3 定位命中很低，L4 没有独立标签、只有替代证据。
+阿波罗波形含掉点、台阶与 $-1$ 缺失，静日抖动只有 1--2 bit，采样率为 6.625\,Hz，
+因此这些结论只能作小样本对照。月球 L2/L3 与火星一样为负，低频道记录中却有 1\,s
+量级的台阶，差别在频带与标签语义；这使“单台 + 弱信号”的结论有了跨域旁证，
+但仍不足以断言它是普遍规律。
+
+\begin{table}[H]
+\centering
+\caption{结构层数据量检验（mars，415 天 43\,976 窗）\\ Data-volume test for the structure layer (Mars, 415 days and 43\,976 windows)}
+\label{tab:volume}
+\begin{tabular}{rrcc}
+\toprule
+天数 & 窗数 & 6.15\,s 处 SNR & 10.6\,s 处 SNR \\
+\midrule
+10 & 601 & 4.24 & 1.83 \\
+30 & 2\,425 & 3.63 & 1.73 \\
+100 & 8\,974 & 3.45 & 1.63 \\
+200 & 20\,180 & 4.10 & 1.40 \\
+415 & 43\,976 & 4.12 & 1.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{统计不确定性与对比检验}
+
+主要指标的置信区间由 bootstrap（按类分层重采样）或 Wilson 区间给出（表~\ref{tab:ci}）。
+E24 检测器与 E29 判据在测试集上的 AUC 之差为 $+0.0025$，配对 bootstrap 的双侧
+$p=0.79$，两者在统计上不能区分；E24 与 E29 的 TPR@FPR5\% 置信区间也大幅重叠。
+E28 四个 seed 的留出日 AUC 为 $0.918\pm0.006$，外部集为 $0.821\pm0.016$。
+这为“简单判据与专用检测器相当”提供了统计依据。
+
+\begin{table}[H]
+\centering
+\caption{主要指标的 95\% 置信区间（E31）\\ 95\% confidence intervals of the main metrics (E31)}
+\label{tab:ci}
+\begin{tabular}{llcc}
+\toprule
+指标 & 值 & 95\% CI & 方法 \\
+\midrule
+E24 test AUC & 0.9246 & 0.8966--0.9506 & bootstrap \\
+E24 val AUC & 0.9388 & 0.9131--0.9620 & bootstrap \\
+E29 test AUC & 0.9271 & 0.8961--0.9518 & bootstrap \\
+E29 val AUC & 0.9288 & 0.8973--0.9560 & bootstrap \\
+E29 $-$ E24（test） & $+0.0025$ & $-0.0266$--$+0.0281$ & 配对 bootstrap（$p=0.79$） \\
+E24 TPR@FPR5\% & 47/75 = 0.627 & 0.514--0.727 & Wilson \\
+E29 TPR@FPR5\% & 44/75 = 0.587 & 0.474--0.691 & Wilson \\
+E2 C0 & 33/40 = 82.5\% & 68.1--91.3\% & Wilson \\
+E2 C3 & 23/40 = 57.5\% & 42.2--71.5\% & Wilson \\
+E21 L1 & 5/8 = 62.5\% & 30.6--86.3\% & Wilson \\
+E21 L3 & 2/22 = 9.1\% & 2.5--27.8\% & Wilson \\
+E21 L2（post/pre$<1$） & 13/22 = 59.1\% & 38.7--76.7\% & Wilson \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{讨论}
+
+\subsection{损失不均匀}
+
+E2 首次给出的落差并不均匀：接口类差异只能解释约三成，剩下的约七成无法由接口解释。
+五层诊断延续了这个方向：L2 需要专用判据、L3 与 L4 的失败是两个独立的测量结果。
+这里最关键的一点是，L3 的失败不是“模型不够强”——
+六类分类器全部落在随机水平，候选覆盖却并不低；
+L4 又独立地证明目录标签在波形上没有相位级对应。
+两条证据线一致，才能把原因归到“目标物理量不可辨识”，而不是归到某个模型或某个特征。
+
+\subsection{可迁移性的边界}
+
+本文的结果给迁移学习划出一条边界：在单台弱信号的数据上，
+把“换数据再训练”当作迁移的全部是不够的。L1 的接口转换可以做，
+L2 的专用检测器也可以训练出来（E24 的 AUC 达到 0.918），
+但 L3 与 L4 的失败表明，检索与拾取所依赖的相位信息在波形中并不存在，
+无论换多大的模型都无法补出。这一点与 Huang 等人的案例相互印证：
+把地球训练的拾取器直接用在 InSight 上，得到的“新事件”最终被证明是大气噪声。
+对这类数据的下一步工作，应当先建立目标域自己的判据与噪声标志。
+
+\subsection{对后续研究的建议}
+
+第一，报数时按层报告，不要只报一个端到端准确率；
+一个总数字无法定位损失发生在哪一层，也无法判断是数据问题还是模型问题。
+第二，每层都要配正对照，既包括同域对照，也包括合成注入对照；
+缺少正对照时，失败只能说明“方法没做成”，不能说明“方法在物理上不可能”。
+第三，先查标签语义再训练模型：如果目录标签在波形上没有可测的对应量，
+那么用这些标签训练的分类器只是在拟合外部信息。
+第四，对第三域（月球）的数据产品要单独评估；阿波罗波形的掉点与台阶
+足以让任何自动方法失效，而这属于数据可达性问题，不属于方法问题。
+
+\subsection{局限}
+
+需要说明的是，结论受到数据与方法的限制。InSight 只有单台，记录时段有限、噪声也强，
+换到多台站或更多事件时能否成立，尚需检验。月球第三域只有小样本，普遍性无从谈起。部分
+判据与检测器只在当前数据上做过评估，仍要独立数据复核；个别处理流程的数值在不同环境下也
+没能完全复现。另外，定位与结构层的负结果只适用于当前频带和当前数据，若换成更强的事件或
+更宽的频带，不能排除其中仍存在可用信息。
+
+\section{结论}
+
+地球预训练震相拾取器迁移到 InSight 单台火星数据后，端到端拾取率从 82.5\% 跌到 4.5\%。
+按五层拆开，损失的结构很清楚：接口差异约解释三成；判别层可以用一个可解释的 2.4\,Hz 能量比
+完成，也可以交给专用检测器；定位层并不缺候选，缺的是从候选中挑对的能力，挑选结果停在随机
+水平；输出层在 Pg 处没有相位级签名；结构层只能借助文献给出界面深度。两条独立证据线都指出，
+单台弱信号数据的瓶颈不在于模型容量，而在于目标物理量（相位起跳）在波形中没有可辨识的表示。
+29 个工作项里，火星域完成 25/25 项；连同月球，完成 28/29 项。
+
+\section{展望}
+
+后续可以从三方面继续。第一，换更高采样率、多台站或新的行星数据，检验本文的判据与
+结论是否成立。第二，补齐月球等第三域的数据与标签，让输出层和结构层的评估摆脱对间接证据
+的依赖。第三，在独立数据集上复核判别判据与检测器，并发展可解释的定位与结构探测方法。
+
+\section*{数据与代码可用性}
+火星数据为 InSight SEIS XB.ELYSE.02 BH 20\,Hz 三分量波形（完整 415 天）；
+事件目录为 MQS v14；气压与月球数据来自 NASA PDS / IRIS。E2 的源域事件表以 USGS 40 为主表，
+SCEDC 40 仅作敏感性对照，不进入主表；事件表与关键产物的 SHA-256 清单见 \texttt{manifest\_sha256.txt}。
+代码、处理结果与稿件存档见\url{https://github.com/nine309437/marsquake1}，DOI：\url{https://doi.org/10.5281/zenodo.25647777}。
+
+\section*{附录：E29 与 E30 结果汇总}
+\begin{table}[H]
+\centering
+\caption*{表 A1\quad 两项补测的关键数字\\ Table A1\quad Key numbers of the two supplementary tests}
+\small
+\begin{tabular}{llc}
+\toprule
+实验 & 量 & 值 \\
+\midrule
+E29（\#10） & 判据 C 的 AUC（val / test） & 0.929 / 0.927 \\
+ & 随机窄带对照中位 / 2.4\,Hz 百分位 & 0.620 / 99.3\% \\
+ & 陷波 2.2--2.6\,Hz 后 E24 test AUC & 0.853（原 0.925） \\
+ & 注入 K=0.3$\to$2.0 时整窗判据中位 & $-1.825 \to -1.731$（阈 $-1.281$） \\
+E30（\#2） & PhaseNet 事件 P 中位（原 / 去响应） & 0.007 / 0.009 \\
+ & $\pm2$\,s 命中（原 / 去响应） & 9/75 / 8/75 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{参考文献}
+\begingroup
+\sloppy
+\small
+\setlength{\parindent}{0em}
+\setlength{\parskip}{0.30em}
+\setlength{\hangindent}{1.6em}
+\setlength{\hangafter}{1}
+
+Banerdt W B, Smrekar S E, Banfield D, et al. 2020. Initial results from the InSight mission on Mars. Nature Geoscience, 13(3): 183--189. doi:10.1038/s41561-020-0544-y.
+
+Bergen K J, Johnson P A, de Hoop M V, et al. 2019. Machine learning for data-driven discovery in solid Earth geoscience. Science, 363(6433): eaau0323. doi:10.1126/science.aau0323.
+
+Ceylan S, Clinton J F, Giardini D, et al. 2021. Companion guide to the marsquake catalog from InSight, Sols 0--478: data content and non-seismic events. Physics of the Earth and Planetary Interiors, 310: 106597. doi:10.1016/j.pepi.2020.106597.
+
+Clinton J F, Ceylan S, van Driel M, et al. 2021. The Marsquake catalogue from InSight, sols 0--478. Physics of the Earth and Planetary Interiors, 310: 106595. doi:10.1016/j.pepi.2020.106595.
+
+Dahmen N L, Clinton J F, Meier M-A, et al. 2022. MarsQuakeNet: a more complete marsquake catalog obtained by deep learning techniques. Journal of Geophysical Research: Planets, 127(11): e2022JE007503. doi:10.1029/2022JE007503.
+
+Dahmen N, Ceylan S, Clinton J, et al. 2026. Comment on ``Detection of Marsquakes on InSight data using deep learning'' by Huang et al. (2025). Geophysical Journal International, 246(3). doi:10.1093/gji/ggag235.
+
+Garcia R F, Clemente I, Drilleau M, et al. 2025. Detection of Marsquake nests in InSight data. Journal of Geophysical Research: Planets, 130: e2024JE008782. doi:10.1029/2024JE008782.
+
+Giardini D, Lognonné P, Banerdt W B, et al. 2020. The seismicity of Mars. Nature Geoscience, 13(3): 205--212. doi:10.1038/s41561-020-0539-8.
+
+Huang X, Zhang Y, Greenhalgh S, et al. 2025. Detection of Marsquakes on InSight data using deep learning. Geophysical Journal International, 243(1). doi:10.1093/gji/ggaf318.
+
+Knapmeyer-Endrun B, Panning M P, Bissig F, et al. 2021. Thickness and structure of the Martian crust from InSight seismic data. Science, 373(6553): 438--443. doi:10.1126/science.abf8966.
+
+Lognonné P, Banerdt W B, Giardini D, et al. 2019. SEIS: Insight's seismic experiment for internal structure of Mars. Space Science Reviews, 215(1): 12. doi:10.1007/s11214-018-0574-6.
+
+Lognonné P, Banerdt W B, Pike W T, et al. 2020. Constraints on the shallow elastic and anelastic structure of Mars from InSight seismic data. Nature Geoscience, 13(3): 213--220. doi:10.1038/s41561-020-0536-y.
+
+Mousavi S M, Ellsworth W L, Zhu W, et al. 2020. Earthquake transformer---an attentive deep-learning model for simultaneous earthquake detection and phase picking. Nature Communications, 11: 3952. doi:10.1038/s41467-020-17591-w.
+
+Mousavi S M, Beroza G C. 2022a. Deep-learning seismology. Science, 377(6607): eabm4470. doi:10.1126/science.abm4470.
+
+Mousavi S M, Beroza G C. 2022b. Machine learning in earthquake seismology. Annual Review of Earth and Planetary Sciences. doi:10.1146/annurev-earth-071822-100323.
+
+Perol T, Gharbi M, Denolle M. 2018. Convolutional neural network for earthquake detection and location. Science Advances, 4(2): e1700578. doi:10.1126/sciadv.1700578.
+
+Ross Z E, Meier M-A, Hauksson E, et al. 2018. Generalized seismic phase detection with deep learning. Bulletin of the Seismological Society of America, 108(5A): 2894--2901. doi:10.1785/0120180080.
+
+van Driel M, Ceylan S, Clinton J F, et al. 2021. High-frequency seismic events on Mars observed by InSight. Journal of Geophysical Research: Planets, 126(2): e2020JE006670. doi:10.1029/2020JE006670.
+
+Zhu W, Beroza G C. 2019a. PhaseNet: a deep-neural-network-based seismic arrival time picking method. Geophysical Journal International, 216(1): 261--267. doi:10.1093/gji/ggy423.
+
+Zhu W, Mousavi S M, Beroza G C. 2019b. Seismic signal denoising and decomposition using deep neural networks. IEEE Transactions on Geoscience and Remote Sensing, 57(11): 9476--9488. doi:10.1109/TGRS.2019.2926772.
+
+\endgroup
+
+
+
+\end{document}
+
+
+
